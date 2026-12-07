@@ -1,0 +1,61 @@
+name: نسخه پشتیبان سایت
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # هر شب ساعت ۰۲:۱۵ UTC (حدود ۰۵:۴۵ تهران)
+    - cron: "15 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-backup
+  cancel-in-progress: true
+
+jobs:
+  mirror:
+    name: آینه‌کردن نسخهٔ زنده
+    runs-on: ubuntu-latest
+    steps:
+      - name: دریافت فایل‌های سایت از کلادفلر
+        run: |
+          mkdir -p public
+          wget --recursive --page-requisites --no-parent \
+               --no-host-directories --directory-prefix=public \
+               --quiet --tries=3 --timeout=30 --execute robots=off \
+               https://smartlife-tools.pages.dev/ || true
+          for f in robots.txt sitemap.xml; do
+            wget --quiet --tries=2 --directory-prefix=public \
+                 "https://smartlife-tools.pages.dev/$f" || true
+          done
+          if [ ! -s public/index.html ]; then
+            echo "::error::دریافت نسخهٔ زنده ناموفق بود؛ برای جلوگیری از خراب‌شدن پشتیبان، انتشار انجام نشد."
+            exit 1
+          fi
+          echo "فایل‌های دریافت‌شده:"
+          find public -type f | sort
+
+      - uses: actions/configure-pages@v5
+        with:
+          # اگر GitHub Pages هنوز روشن نشده باشد، همین مرحله آن را فعال می‌کند
+          enablement: true
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
+    name: انتشار روی GitHub Pages
+    needs: mirror
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
