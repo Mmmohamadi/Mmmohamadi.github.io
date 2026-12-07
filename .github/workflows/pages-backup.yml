@@ -25,16 +25,26 @@ jobs:
       - name: دریافت فایل‌های سایت از کلادفلر
         run: |
           mkdir -p public
-          wget --recursive --page-requisites --no-parent \
-               --no-host-directories --directory-prefix=public \
-               --quiet --tries=3 --timeout=30 --execute robots=off \
-               https://smartlife-tools.pages.dev/ || true
+          for p in "" "hub/" "social/"; do
+            wget --recursive --page-requisites --no-parent \
+                 --no-host-directories --directory-prefix=public \
+                 --quiet --tries=3 --timeout=30 --execute robots=off \
+                 "https://smartlife-tools.pages.dev/$p" || true
+          done
           for f in robots.txt sitemap.xml; do
             wget --quiet --tries=2 --directory-prefix=public \
                  "https://smartlife-tools.pages.dev/$f" || true
           done
-          if [ ! -s public/index.html ]; then
-            echo "::error::دریافت نسخهٔ زنده ناموفق بود؛ برای جلوگیری از خراب‌شدن پشتیبان، انتشار انجام نشد."
+          missing=0
+          for f in index.html hub/index.html social/index.html \
+                   assets/style.css assets/app.js \
+                   assets/fonts/Vazirmatn-Regular.woff2; do
+            if [ ! -s "public/$f" ]; then
+              echo "::error::فایل $f دریافت نشد؛ انتشار متوقف شد."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
             exit 1
           fi
           echo "فایل‌های دریافت‌شده:"
